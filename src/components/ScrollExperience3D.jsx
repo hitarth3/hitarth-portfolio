@@ -3,52 +3,56 @@ import * as THREE from 'three';
 
 const THEME_PALETTES = {
   light: {
-    ribbonMain: 0x2a2f38,
-    ribbonSoft: 0x8f96a3,
-    ring: 0xc2bab0,
+    basePlate: 0xdfd8c9,
+    nodeBody: 0xfcfbf7,
+    nodeMuted: 0xe6e1d4,
+    edge: 0x3b414c,
+    edgeActive: 0xff5a1f,
+    conduit: 0xc2bab0,
     orange: 0xff5a1f,
-    coreShell: 0x1e232b,
-    particles: 0x5b6170,
     ambient: 0xffffff,
-    keyLight: 0xfff8f0,
-    rimLight: 0xff5a1f
+    keyLight: 0xfffaf2
   },
   dark: {
-    ribbonMain: 0xe2e5ec,
-    ribbonSoft: 0x5c6473,
-    ring: 0x353c48,
+    basePlate: 0x161920,
+    nodeBody: 0x222733,
+    nodeMuted: 0x1b1f29,
+    edge: 0x737b8c,
+    edgeActive: 0xff6b35,
+    conduit: 0x3a4150,
     orange: 0xff6b35,
-    coreShell: 0xd8dce6,
-    particles: 0x9aa2b1,
-    ambient: 0xdbe3f0,
-    keyLight: 0xffffff,
-    rimLight: 0xff6b35
+    ambient: 0xdce3ef,
+    keyLight: 0xffffff
   }
 };
 
-function createHelixCurve(phase, radiusX, radiusY, pitchY, twists = 1.2) {
-  const pts = [];
-  const steps = 42;
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const angle = phase + t * Math.PI * 2 * twists;
-    const x = Math.cos(angle) * radiusX * (0.72 + 0.28 * Math.sin(t * Math.PI));
-    const z = Math.sin(angle) * radiusX * (0.72 + 0.28 * Math.sin(t * Math.PI));
-    const y = (t - 0.5) * pitchY + Math.sin(angle * 2) * radiusY * 0.14;
-    pts.push(new THREE.Vector3(x, y, z));
-  }
-  return new THREE.CatmullRomCurve3(pts, false);
+const NODE_POSITIONS = [
+  new THREE.Vector3(-1.66, 0.12, 0.66),  // 01 UI
+  new THREE.Vector3(-0.42, 0.28, -0.78), // 02 API & AI
+  new THREE.Vector3(0.92, 0.14, -0.62),  // 03 DATA & ETL
+  new THREE.Vector3(1.56, -0.08, 0.86)   // 04 DB & SYS
+];
+
+function addEdges(mesh, edgeColor, opacity = 0.48) {
+  const geo = new THREE.EdgesGeometry(mesh.geometry, 25);
+  const mat = new THREE.LineBasicMaterial({ color: edgeColor, transparent: true, opacity });
+  const lines = new THREE.LineSegments(geo, mat);
+  mesh.add(lines);
+  return mat;
 }
 
 export default function ScrollExperience3D({
   theme,
+  stages = [],
   activeStageIndex = 0,
   chapterProgress = 0,
   dragOffset = { x: 0, y: 0 },
+  onSelectStage,
   onReady
 }) {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
+  const labelRefs = useRef([]);
   const stateRef = useRef({ theme, activeStageIndex, chapterProgress, dragOffset });
 
   useEffect(() => {
@@ -80,136 +84,200 @@ export default function ScrollExperience3D({
     renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 60);
-    camera.position.set(0, 0.25, 7.6);
-    camera.lookAt(0, 0, 0);
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 60);
 
     let prevDark = stateRef.current.theme === 'dark';
     let pal = prevDark ? THEME_PALETTES.dark : THEME_PALETTES.light;
 
-    // Clean studio 3-point lighting
+    // Clean studio lighting
     const hemi = new THREE.HemisphereLight(pal.ambient, 0x20242c, 1.35);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(pal.keyLight, 1.6);
-    keyLight.position.set(4.5, 6, 6);
+    const keyLight = new THREE.DirectionalLight(pal.keyLight, 1.4);
+    keyLight.position.set(4, 7, 5);
     scene.add(keyLight);
-
-    const rimLight = new THREE.PointLight(pal.rimLight, 2.2, 16);
-    rimLight.position.set(-3.2, -1.8, 4.2);
-    scene.add(rimLight);
 
     const world = new THREE.Group();
     scene.add(world);
 
-    // Central luminous core + subtle machined wireframe lattice
-    const coreGroup = new THREE.Group();
-    world.add(coreGroup);
+    // Subtle ground architectural grid plane to anchor spatial hierarchy
+    const gridHelper = new THREE.GridHelper(5.4, 12, pal.conduit, pal.conduit);
+    gridHelper.position.y = -0.36;
+    gridHelper.material.transparent = true;
+    gridHelper.material.opacity = 0.25;
+    world.add(gridHelper);
 
-    const coreInnerMat = new THREE.MeshStandardMaterial({
-      color: pal.orange,
-      emissive: pal.orange,
-      emissiveIntensity: 0.42,
-      roughness: 0.24,
-      metalness: 0.15
-    });
-    const coreInner = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 2), coreInnerMat);
-    coreGroup.add(coreInner);
+    const nodeEntries = [];
 
-    const coreCageMat = new THREE.MeshBasicMaterial({
-      color: pal.coreShell,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.28
-    });
-    const coreCage = new THREE.Mesh(new THREE.IcosahedronGeometry(0.76, 1), coreCageMat);
-    coreGroup.add(coreCage);
+    // Shared material helper per node so active node cleanly illuminates without mutating neighbors
+    function makeNodeMaterials() {
+      return {
+        bodyMat: new THREE.MeshStandardMaterial({ color: pal.nodeBody, roughness: 0.45, metalness: 0.1 }),
+        mutedMat: new THREE.MeshStandardMaterial({ color: pal.nodeMuted, roughness: 0.55, metalness: 0.08 }),
+        accentMat: new THREE.MeshStandardMaterial({
+          color: pal.orange,
+          emissive: pal.orange,
+          emissiveIntensity: 0.22,
+          roughness: 0.3
+        }),
+        edgeMats: []
+      };
+    }
 
-    // Dual precision orbital rings
-    const ringMatA = new THREE.MeshStandardMaterial({
-      color: pal.ring,
-      roughness: 0.35,
-      metalness: 0.45,
-      transparent: true,
-      opacity: 0.85
-    });
-    const ringMatB = new THREE.MeshStandardMaterial({
-      color: pal.orange,
-      roughness: 0.3,
-      metalness: 0.3,
-      transparent: true,
-      opacity: 0.85
-    });
+    // ---------------------------------------------------------
+    // NODE 01: FRONTEND UI (Viewport frame + header bar + cards)
+    // ---------------------------------------------------------
+    {
+      const g = new THREE.Group();
+      g.position.copy(NODE_POSITIONS[0]);
+      const m = makeNodeMaterials();
 
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.022, 14, 96), ringMatA);
-    ringA.rotation.x = Math.PI * 0.34;
-    ringA.rotation.y = 0.28;
-    world.add(ringA);
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 0.72), m.bodyMat);
+      m.edgeMats.push(addEdges(frame, pal.edge, 0.5));
+      g.add(frame);
 
-    const ringB = new THREE.Mesh(new THREE.TorusGeometry(1.92, 0.018, 14, 96), ringMatB);
-    ringB.rotation.x = -Math.PI * 0.28;
-    ringB.rotation.z = 0.42;
-    world.add(ringB);
+      const header = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.07, 0.12), m.accentMat);
+      header.position.set(0, 0.11, -0.24);
+      g.add(header);
 
-    // 3 continuous helical splines + flowing data pulse nodes
-    const curveSpecs = [
-      { phase: 0, radiusX: 1.55, radiusY: 0.65, pitchY: 2.55, isOrange: true },
-      { phase: (Math.PI * 2) / 3, radiusX: 1.42, radiusY: 0.55, pitchY: 2.4, isOrange: false },
-      { phase: (Math.PI * 4) / 3, radiusX: 1.62, radiusY: 0.6, pitchY: 2.5, isOrange: false }
+      const cardLeft = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.4), m.mutedMat);
+      cardLeft.position.set(-0.22, 0.12, 0.08);
+      m.edgeMats.push(addEdges(cardLeft, pal.edge, 0.35));
+      g.add(cardLeft);
+
+      const cardRight = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.4), m.mutedMat);
+      cardRight.position.set(0.22, 0.12, 0.08);
+      m.edgeMats.push(addEdges(cardRight, pal.edge, 0.35));
+      g.add(cardRight);
+
+      world.add(g);
+      nodeEntries.push({ group: g, mats: m, anchorOffset: new THREE.Vector3(0, 0.62, 0), basePos: NODE_POSITIONS[0].clone() });
+    }
+
+    // ---------------------------------------------------------
+    // NODE 02: API & AI (Gateway plinth + rotating RAG core crystal)
+    // ---------------------------------------------------------
+    {
+      const g = new THREE.Group();
+      g.position.copy(NODE_POSITIONS[1]);
+      const m = makeNodeMaterials();
+
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.2, 0.86), m.bodyMat);
+      m.edgeMats.push(addEdges(plinth, pal.edge, 0.5));
+      g.add(plinth);
+
+      const aiCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), m.accentMat);
+      aiCrystal.position.y = 0.42;
+      m.edgeMats.push(addEdges(aiCrystal, pal.edge, 0.42));
+      g.add(aiCrystal);
+
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.34, 0.018, 10, 48),
+        m.mutedMat
+      );
+      halo.position.y = 0.42;
+      halo.rotation.x = Math.PI * 0.42;
+      g.add(halo);
+
+      world.add(g);
+      nodeEntries.push({
+        group: g,
+        mats: m,
+        aiCrystal,
+        halo,
+        anchorOffset: new THREE.Vector3(0, 0.85, 0),
+        basePos: NODE_POSITIONS[1].clone()
+      });
+    }
+
+    // ---------------------------------------------------------
+    // NODE 03: DATA & ETL (Bronze -> Silver -> Gold ascending stages)
+    // ---------------------------------------------------------
+    {
+      const g = new THREE.Group();
+      g.position.copy(NODE_POSITIONS[2]);
+      const m = makeNodeMaterials();
+
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.1, 0.72), m.bodyMat);
+      m.edgeMats.push(addEdges(tray, pal.edge, 0.48));
+      g.add(tray);
+
+      const heights = [0.24, 0.4, 0.58];
+      heights.forEach((h, idx) => {
+        const mat = idx === 2 ? m.accentMat : idx === 1 ? m.bodyMat : m.mutedMat;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24, h, 0.44), mat);
+        bar.position.set((idx - 1) * 0.29, 0.05 + h / 2, 0);
+        m.edgeMats.push(addEdges(bar, pal.edge, 0.4));
+        g.add(bar);
+      });
+
+      world.add(g);
+      nodeEntries.push({ group: g, mats: m, anchorOffset: new THREE.Vector3(0, 0.96, 0), basePos: NODE_POSITIONS[2].clone() });
+    }
+
+    // ---------------------------------------------------------
+    // NODE 04: DB & SYSTEMS (Stacked relational cylinders + docker slab)
+    // ---------------------------------------------------------
+    {
+      const g = new THREE.Group();
+      g.position.copy(NODE_POSITIONS[3]);
+      const m = makeNodeMaterials();
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.12, 0.84), m.bodyMat);
+      m.edgeMats.push(addEdges(base, pal.edge, 0.48));
+      g.add(base);
+
+      [0.14, 0.3, 0.46].forEach((y, idx) => {
+        const mat = idx === 2 ? m.accentMat : m.mutedMat;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.11, 24), mat);
+        cyl.position.y = y;
+        m.edgeMats.push(addEdges(cyl, pal.edge, 0.36));
+        g.add(cyl);
+      });
+
+      world.add(g);
+      nodeEntries.push({ group: g, mats: m, anchorOffset: new THREE.Vector3(0.32, 0.68, 0.36), basePos: NODE_POSITIONS[3].clone() });
+    }
+
+    // ---------------------------------------------------------
+    // 4 CAUSAL PIPELINE CONDUITS (0->1->2->3->0) + DATA PACKETS
+    // ---------------------------------------------------------
+    const conduitSpecs = [
+      { from: 0, to: 1, archY: 0.48 },
+      { from: 1, to: 2, archY: 0.52 },
+      { from: 2, to: 3, archY: 0.46 },
+      { from: 3, to: 0, archY: 0.24 }
     ];
 
-    const ribbonEntries = curveSpecs.map((spec, idx) => {
-      const curve = createHelixCurve(spec.phase, spec.radiusX, spec.radiusY, spec.pitchY, 1.15);
-      const geom = new THREE.TubeGeometry(curve, 72, spec.isOrange ? 0.038 : 0.028, 12, false);
-      const mat = new THREE.MeshStandardMaterial({
-        color: spec.isOrange ? pal.orange : idx === 1 ? pal.ribbonMain : pal.ribbonSoft,
-        roughness: 0.28,
-        metalness: 0.35,
+    const packetGeom = new THREE.SphereGeometry(0.058, 12, 12);
+    const conduits = conduitSpecs.map((spec) => {
+      const start = NODE_POSITIONS[spec.from].clone();
+      const end = NODE_POSITIONS[spec.to].clone();
+      const mid = start.clone().lerp(end, 0.5);
+      mid.y += spec.archY;
+      const curve = new THREE.CatmullRomCurve3([start, mid, end]);
+      const tubeGeom = new THREE.TubeGeometry(curve, 36, 0.02, 8, false);
+      const tubeMat = new THREE.MeshBasicMaterial({
+        color: pal.conduit,
         transparent: true,
-        opacity: spec.isOrange ? 0.94 : 0.72
+        opacity: 0.35
       });
-      const mesh = new THREE.Mesh(geom, mat);
-      world.add(mesh);
+      const tube = new THREE.Mesh(tubeGeom, tubeMat);
+      world.add(tube);
 
-      // 4 flowing pulse nodes along each curve
-      const pulses = [];
-      const pulseGeom = new THREE.SphereGeometry(spec.isOrange ? 0.072 : 0.052, 14, 14);
-      const pulseMat = new THREE.MeshStandardMaterial({
-        color: spec.isOrange ? pal.orange : pal.ribbonMain,
-        emissive: spec.isOrange ? pal.orange : pal.ribbonSoft,
-        emissiveIntensity: spec.isOrange ? 0.55 : 0.2,
-        roughness: 0.2
+      const packetMat = new THREE.MeshBasicMaterial({
+        color: pal.orange,
+        transparent: true,
+        opacity: 0.9
       });
-      for (let k = 0; k < 4; k++) {
-        const node = new THREE.Mesh(pulseGeom, pulseMat);
-        world.add(node);
-        pulses.push({ node, offset: k / 4 });
-      }
+      const packets = [0, 0.33, 0.66].map((offset) => {
+        const mesh = new THREE.Mesh(packetGeom, packetMat);
+        world.add(mesh);
+        return { mesh, offset };
+      });
 
-      return { spec, curve, mesh, mat, pulseMat, pulses };
+      return { spec, curve, tubeMat, packetMat, packets };
     });
-
-    // Subtle spatial micro-particles around assembly
-    const particleCount = 68;
-    const posArr = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i++) {
-      const r = 2.0 + Math.random() * 1.45;
-      const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      posArr[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      posArr[i * 3 + 1] = r * Math.cos(phi) * 0.85;
-      posArr[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-    }
-    const ptsGeom = new THREE.BufferGeometry();
-    ptsGeom.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-    const ptsMat = new THREE.PointsMaterial({
-      color: pal.particles,
-      size: 0.036,
-      transparent: true,
-      opacity: 0.42
-    });
-    const points = new THREE.Points(ptsGeom, ptsMat);
-    world.add(points);
 
     function resizeToContainer() {
       const rect = container.getBoundingClientRect();
@@ -218,8 +286,6 @@ export default function ScrollExperience3D({
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      // Keep sculpture well framed inside both narrow portrait viewports and wide desktop frames
-      camera.position.z = w < 380 ? 8.3 : w < 520 ? 7.9 : 7.3;
       camera.updateProjectionMatrix();
     }
 
@@ -228,23 +294,14 @@ export default function ScrollExperience3D({
     ro.observe(container);
     onReady?.(true);
 
-    // Stage target presets: [rotX, rotY, spreadScale, coreScale, ringSpread, pulseSpeed]
-    const STAGE_PRESETS = [
-      { rx: 0.16, ry: -0.35, sx: 1.08, sy: 0.86, sz: 1.08, core: 0.92, ringTilt: 0.34, speed: 0.11 }, // Frontend: wide balanced plane
-      { rx: -0.18, ry: 0.72, sx: 1.02, sy: 1.12, sz: 1.02, core: 1.24, ringTilt: 0.68, speed: 0.17 }, // API & AI: vibrant core expansion
-      { rx: 0.28, ry: 1.75, sx: 0.92, sy: 1.22, sz: 0.92, core: 1.04, ringTilt: 0.95, speed: 0.22 }, // Data & ETL: aligned fast pipeline stream
-      { rx: -0.08, ry: 2.68, sx: 0.88, sy: 0.94, sz: 0.88, core: 1.08, ringTilt: 0.18, speed: 0.09 }  // DB & Sys: tight architectural lock
-    ];
-
-    let curRotX = 0.16;
-    let curRotY = -0.35;
-    let curScaleX = 1.08;
-    let curScaleY = 0.86;
-    let curCore = 0.92;
-    let curRingTilt = 0.34;
-    let flowPhase = 0;
+    let flowT = 0;
+    let curLookX = 0;
+    let curLookZ = 0;
+    let curRotY = 0;
+    let curRotX = 0;
     let lastNow = performance.now();
     let rafId = null;
+    const projVec = new THREE.Vector3();
 
     function tick(now) {
       const dt = Math.max(0, Math.min((now - lastNow) / 1000, 0.05));
@@ -257,66 +314,87 @@ export default function ScrollExperience3D({
         pal = isDarkNow ? THEME_PALETTES.dark : THEME_PALETTES.light;
         hemi.color.setHex(pal.ambient);
         keyLight.color.setHex(pal.keyLight);
-        rimLight.color.setHex(pal.rimLight);
-        coreInnerMat.color.setHex(pal.orange);
-        coreInnerMat.emissive.setHex(pal.orange);
-        coreCageMat.color.setHex(pal.coreShell);
-        ringMatA.color.setHex(pal.ring);
-        ringMatB.color.setHex(pal.orange);
-        ptsMat.color.setHex(pal.particles);
-        ribbonEntries.forEach((entry, idx) => {
-          const c = entry.spec.isOrange ? pal.orange : idx === 1 ? pal.ribbonMain : pal.ribbonSoft;
-          entry.mat.color.setHex(c);
-          entry.pulseMat.color.setHex(entry.spec.isOrange ? pal.orange : pal.ribbonMain);
-          entry.pulseMat.emissive.setHex(entry.spec.isOrange ? pal.orange : pal.ribbonSoft);
+        gridHelper.material.color.setHex(pal.conduit);
+        nodeEntries.forEach((entry) => {
+          entry.mats.bodyMat.color.setHex(pal.nodeBody);
+          entry.mats.mutedMat.color.setHex(pal.nodeMuted);
+          entry.mats.accentMat.color.setHex(pal.orange);
+          entry.mats.accentMat.emissive.setHex(pal.orange);
         });
       }
 
-      const stageIdx = Math.max(0, Math.min(3, st.activeStageIndex || 0));
-      const target = STAGE_PRESETS[stageIdx];
+      const activeIdx = Math.max(0, Math.min(3, st.activeStageIndex || 0));
+      const aspect = camera.aspect || 1;
+      const isCompact = aspect < 1.35;
+      const camZ = isCompact ? 6.6 : 5.7;
+      const camY = isCompact ? 3.5 : 3.05;
+
+      const activePos = NODE_POSITIONS[activeIdx];
       const dragX = st.dragOffset?.x || 0;
       const dragY = st.dragOffset?.y || 0;
-      const scrollSpin = (st.chapterProgress || 0) * Math.PI * 0.95;
 
       const ease = prefersReducedMotion ? 1 : 0.085;
-      curRotX += (target.rx + dragY * 1.15 - curRotX) * ease;
-      curRotY += (target.ry + dragX * 1.65 + scrollSpin - curRotY) * ease;
-      curScaleX += (target.sx - curScaleX) * ease;
-      curScaleY += (target.sy - curScaleY) * ease;
-      curCore += (target.core - curCore) * ease;
-      curRingTilt += (target.ringTilt - curRingTilt) * ease;
+      curLookX += (activePos.x * 0.24 - curLookX) * ease;
+      curLookZ += (activePos.z * 0.2 - curLookZ) * ease;
+      curRotY += ((dragX * 0.85 + (st.chapterProgress || 0) * 0.28) - curRotY) * ease;
+      curRotX += (dragY * 0.45 - curRotX) * ease;
 
-      const ambientSpin = prefersReducedMotion ? 0 : now * 0.00022;
+      world.rotation.y = curRotY;
       world.rotation.x = curRotX;
-      world.rotation.y = curRotY + ambientSpin;
-      world.scale.set(curScaleX, curScaleY, curScaleX);
 
-      // Core breathing & rotation
-      const breath = prefersReducedMotion ? 0 : Math.sin(now * 0.002) * 0.04;
-      coreGroup.scale.setScalar(curCore + breath);
-      coreInner.rotation.y = prefersReducedMotion ? 0 : now * 0.0007;
-      coreCage.rotation.y = prefersReducedMotion ? 0 : -now * 0.00045;
-      coreCage.rotation.x = prefersReducedMotion ? 0 : now * 0.00025;
+      camera.position.set(curLookX * 0.55, camY, camZ);
+      camera.lookAt(curLookX, 0.16, curLookZ);
 
-      ringA.rotation.x = Math.PI * 0.25 + curRingTilt;
-      ringA.rotation.z = prefersReducedMotion ? 0 : now * 0.00018;
-      ringB.rotation.x = -Math.PI * 0.22 - curRingTilt * 0.65;
-      ringB.rotation.y = prefersReducedMotion ? 0 : -now * 0.00022;
+      // Update nodes: active node subtly elevates and glows, others stay calm & readable
+      nodeEntries.forEach((entry, idx) => {
+        const isActive = idx === activeIdx;
+        const targetY = entry.basePos.y + (isActive ? 0.14 : 0);
+        entry.group.position.y += (targetY - entry.group.position.y) * ease;
 
-      flowPhase = (flowPhase + dt * target.speed) % 1;
-      ribbonEntries.forEach((entry, idx) => {
-        const dir = idx % 2 === 0 ? 1 : -1;
-        entry.pulses.forEach((p) => {
-          const rawT = p.offset + flowPhase * dir;
-          const u = ((rawT % 1) + 1) % 1;
-          const pt = entry.curve.getPointAt(u);
-          p.node.position.copy(pt);
+        entry.mats.accentMat.emissiveIntensity = isActive ? 0.48 : 0.12;
+        entry.mats.edgeMats.forEach((em) => {
+          em.color.setHex(isActive ? pal.edgeActive : pal.edge);
+          em.opacity = isActive ? 0.92 : 0.36;
+        });
+
+        if (entry.aiCrystal && !prefersReducedMotion) {
+          entry.aiCrystal.rotation.y = now * 0.0012;
+          entry.halo.rotation.z = -now * 0.0008;
+        }
+      });
+
+      // Animate packets along the active causal conduit (and calm trickle along full loop)
+      flowT = (flowT + dt * 0.48) % 1;
+      conduits.forEach((c, idx) => {
+        const isOutgoingActive = idx === activeIdx;
+        c.tubeMat.color.setHex(isOutgoingActive ? pal.orange : pal.conduit);
+        c.tubeMat.opacity = isOutgoingActive ? 0.88 : 0.28;
+        c.packetMat.opacity = isOutgoingActive ? 1.0 : 0.35;
+
+        const speedScale = isOutgoingActive ? 1.0 : 0.55;
+        const radiusScale = isOutgoingActive ? 1.15 : 0.72;
+        c.packets.forEach((p) => {
+          const u = ((p.offset + flowT * speedScale) % 1 + 1) % 1;
+          c.curve.getPointAt(u, p.mesh.position);
+          p.mesh.scale.setScalar(radiusScale);
         });
       });
 
-      points.rotation.y = prefersReducedMotion ? 0 : -now * 0.00008;
-
       renderer.render(scene, camera);
+      world.updateMatrixWorld(true);
+
+      // Project node anchor positions cleanly into DOM badge coordinates (clamped safe for 360px phones)
+      nodeEntries.forEach((entry, idx) => {
+        const el = labelRefs.current[idx];
+        if (!el) return;
+        projVec.copy(entry.group.position).add(entry.anchorOffset);
+        world.localToWorld(projVec);
+        projVec.project(camera);
+        const xPct = Math.max(15, Math.min(85, (projVec.x * 0.5 + 0.5) * 100));
+        const yPct = Math.max(12, Math.min(82, (-projVec.y * 0.5 + 0.5) * 100));
+        el.style.left = `${xPct.toFixed(1)}%`;
+        el.style.top = `${yPct.toFixed(1)}%`;
+      });
 
       if (!prefersReducedMotion) {
         rafId = requestAnimationFrame(tick);
@@ -335,6 +413,22 @@ export default function ScrollExperience3D({
   return (
     <div ref={containerRef} className="journey-canvas-wrap">
       <canvas ref={canvasRef} className="journey-canvas" aria-hidden="true" />
+      <div className="node-overlay-layer">
+        {stages.map((st, idx) => (
+          <button
+            key={st.id}
+            ref={(el) => { labelRefs.current[idx] = el; }}
+            type="button"
+            className={`node-3d-badge${activeStageIndex === idx ? ' is-active' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectStage?.(idx);
+            }}
+          >
+            {st.shortLabel || st.step}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

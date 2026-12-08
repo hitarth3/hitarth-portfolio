@@ -395,15 +395,17 @@ export default function App() {
                       <span className="stage-hud-step">{activeStage.step}</span>
                       <span>{activeStage.id}</span>
                     </span>
-                    <span className="stage-hud-hint">Drag 3D · Tap layer</span>
+                    <span className="stage-hud-hint">Tap node · Drag 3D</span>
                   </div>
 
                   {webglReady ? (
                     <ScrollExperience3D
                       theme={theme}
+                      stages={HERO_STAGES}
                       activeStageIndex={activeStageIndex}
                       chapterProgress={chapterProgress}
                       dragOffset={dragOffset}
+                      onSelectStage={handleSelectStage}
                       onReady={setWebglReady}
                     />
                   ) : (
@@ -414,6 +416,11 @@ export default function App() {
                       </svg>
                     </div>
                   )}
+
+                  <div className="stage-flow-bar" aria-live="polite">
+                    <span className="stage-flow-dot" aria-hidden="true" />
+                    <span className="stage-flow-text">{activeStage.flowSummary}</span>
+                  </div>
 
                   {/* Mobile layer switcher pills directly integrated cleanly beneath 3D stage */}
                   <div className="journey-pills" role="tablist" aria-label="Select architecture layer">
@@ -478,6 +485,7 @@ export default function App() {
                         </button>
                       </div>
                       <h3 className="beat-title">{st.title}</h3>
+                      <p className="beat-flow mono">{st.flowSummary}</p>
                       <p className="beat-desc">{st.description}</p>
                       <p className="beat-tools">{st.tools}</p>
                     </article>

@@ -31,7 +31,9 @@ export const HERO_STAGES = [
   {
     id: 'FRONTEND',
     step: '01',
+    shortLabel: '01 UI',
     title: 'Interfaces & Product UX',
+    flowSummary: 'User action → Typed REST / Socket request',
     tools: 'React, TypeScript, Vite, PyQt6',
     description:
       'Responsive interfaces built for clarity and direct feedback, spanning browser applications to desktop PyQt6 systems.',
@@ -40,7 +42,9 @@ export const HERO_STAGES = [
   {
     id: 'API & AI',
     step: '02',
+    shortLabel: '02 API·AI',
     title: 'Backend APIs & Applied AI',
+    flowSummary: 'Validated request + RAG context → JSON response & events',
     tools: 'FastAPI, Node.js, Express, LangChain, RAG, LLMs',
     description:
       'Production REST APIs with Zod and Express Validator, paired with confirmation-gated LLM workflows, OCR, and RAG pipelines.',
@@ -49,7 +53,9 @@ export const HERO_STAGES = [
   {
     id: 'DATA & ETL',
     step: '03',
+    shortLabel: '03 ETL',
     title: 'Streaming & Cloud Lakehouses',
+    flowSummary: 'Raw events (Bronze) → Cleaned (Silver) → Marts (Gold)',
     tools: 'Snowflake, Databricks, PySpark, dbt Core, Airflow',
     description:
       'Sub-second telemetry ingestion and cross-cloud ELT across Bronze, Silver, and Gold schemas orchestrated with dbt and Airflow.',
@@ -58,7 +64,9 @@ export const HERO_STAGES = [
   {
     id: 'DB & SYS',
     step: '04',
+    shortLabel: '04 DB·SYS',
     title: 'Databases & Core Systems',
+    flowSummary: 'ACID transaction / trigger → Persistent state & confirmation',
     tools: 'PostgreSQL, MongoDB, Docker, AWS Lambda, C++11',
     description:
       'Relational triggers, Sequelize migrations, event-driven serverless tasks, containerized services, and modular C++11 architectures.',
