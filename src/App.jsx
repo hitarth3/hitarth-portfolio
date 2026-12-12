@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import ScrollExperience3D from './components/ScrollExperience3D';
 import ProjectCard from './components/ProjectCard';
 import TerminalModal from './components/TerminalModal';
@@ -37,29 +38,36 @@ const NAV_ITEMS = [
 ];
 
 export default function App() {
-  const [theme, setTheme] = useState(() => {
+  const [themePreference, setThemePreference] = useState(() => {
     try {
-      return localStorage.getItem('hs_theme') === 'dark' ? 'dark' : 'light';
+      const saved = localStorage.getItem('hs_theme');
+      return saved === 'dark' || saved === 'light' ? saved : null;
     } catch {
-      return 'light';
+      return null;
     }
   });
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
+  const theme = themePreference ?? (systemDark ? 'dark' : 'light');
   const [menuOpen, setMenuOpen] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
   const [activeNav, setActiveNav] = useState('top');
   const [scrollPct, setScrollPct] = useState(0);
   const [chapterProgress, setChapterProgress] = useState(0);
-  const [webglReady, setWebglReady] = useState(true);
+  const [webglReady, setWebglReady] = useState(null);
   const [activeStageIndex, setActiveStageIndex] = useState(0);
   const [manualStageLock, setManualStageLock] = useState(false);
   const [activeFilter, setActiveFilter] = useState('All');
+  const [projectSearch, setProjectSearch] = useState('');
   const [expandedIds, setExpandedIds] = useState({});
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
-  const [copiedKey, setCopiedKey] = useState(null);
+  const [copyFeedback, setCopyFeedback] = useState(null);
 
   const journeyRef = useRef(null);
+  const projectSearchRef = useRef(null);
   const beatRefs = useRef([]);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, baseX: 0, baseY: 0 });
+  const copyTimer = useRef(null);
+  const copyRequest = useRef(0);
 
   useEffect(() => {
     console.log(
@@ -72,24 +80,26 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event) => setSystemDark(event.matches);
+    setSystemDark(media.matches);
+    media.addEventListener('change', onChange);
+    return () => media.removeEventListener('change', onChange);
+  }, []);
+
+  useLayoutEffect(() => {
     const root = document.documentElement;
-    root.classList.add('theme-sync');
     if (theme === 'dark') {
       root.setAttribute('data-theme', 'dark');
     } else {
       root.removeAttribute('data-theme');
     }
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        root.classList.remove('theme-sync');
-      });
-    });
-    try {
-      localStorage.setItem('hs_theme', theme);
-    } catch {
-      /* ignore */
-    }
   }, [theme]);
+
+  useEffect(() => () => {
+    clearTimeout(copyTimer.current);
+    copyRequest.current += 1;
+  }, []);
 
   useEffect(() => {
     const ids = ['top', 'journey', 'about', 'work', 'projects', 'stack', 'receipts', 'contact'];
@@ -136,9 +146,16 @@ export default function App() {
       }
     }
 
+    const resizeObserver = new ResizeObserver(onScroll);
+    resizeObserver.observe(document.body);
+    window.addEventListener('resize', onScroll);
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('scroll', onScroll);
+    };
   }, [manualStageLock]);
 
   useEffect(() => {
@@ -162,12 +179,57 @@ export default function App() {
   }, [termOpen, menuOpen]);
 
   const filteredProjects = useMemo(() => {
-    if (activeFilter === 'All') return PROJECTS;
-    return PROJECTS.filter((p) => p.categories.includes(activeFilter));
-  }, [activeFilter]);
+    const terms = projectSearch.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return PROJECTS.filter((project) => {
+      if (activeFilter !== 'All' && !project.categories.includes(activeFilter)) return false;
+      const searchable = [project.title, project.summary, ...project.categories, ...project.stack].join(' ').toLowerCase();
+      return terms.every((term) => searchable.includes(term));
+    });
+  }, [activeFilter, projectSearch]);
 
   const activeStage = HERO_STAGES[activeStageIndex] || HERO_STAGES[0];
   const stackEntries = Object.entries(STACK_JSON);
+
+  function toggleTheme(event) {
+    const nextTheme = theme === 'dark' ? 'light' : 'dark';
+    const applyTheme = () => {
+      setThemePreference(nextTheme);
+      try {
+        localStorage.setItem('hs_theme', nextTheme);
+      } catch {
+        /* The toggle still works for the current page. */
+      }
+    };
+
+    if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      applyTheme();
+      return;
+    }
+
+    const root = document.documentElement;
+    if (root.classList.contains('theme-reveal')) return;
+
+    const button = event.currentTarget.getBoundingClientRect();
+    const x = event.detail ? event.clientX : button.left + button.width / 2;
+    const y = event.detail ? event.clientY : button.top + button.height / 2;
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    root.classList.add('theme-reveal');
+
+    const transition = document.startViewTransition(() => flushSync(applyTheme));
+    transition.ready.then(() => {
+      root.animate(
+        { clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+        { duration: 500, easing: 'cubic-bezier(0.4, 0, 0.2, 1)', pseudoElement: '::view-transition-new(root)' }
+      );
+    }).catch(() => transition.skipTransition());
+
+    const clearReveal = () => root.classList.remove('theme-reveal');
+    transition.finished.then(clearReveal, clearReveal);
+  }
 
   function toggleExpand(id) {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -180,39 +242,62 @@ export default function App() {
   }
 
   function handleJumpToFilter(filter) {
+    setProjectSearch('');
     setActiveFilter(filter);
     const el = document.getElementById('projects');
-    if (el) el.scrollIntoView({ behavior: 'smooth' });
+    el?.scrollIntoView();
   }
 
-  function copyWithFeedback(key, text) {
-    const markCopied = () => {
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 1600);
-    };
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(text).then(markCopied).catch(() => {
-        fallbackCopy(text, markCopied);
-      });
-    } else {
-      fallbackCopy(text, markCopied);
-    }
-  }
+  async function copyWithFeedback(key, text) {
+    const request = ++copyRequest.current;
+    clearTimeout(copyTimer.current);
+    setCopyFeedback(null);
 
-  function fallbackCopy(text, cb) {
+    let copied;
     try {
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-      cb();
+      await navigator.clipboard.writeText(text);
+      copied = true;
     } catch {
-      /* ignore */
+      copied = fallbackCopy(text);
     }
+
+    if (request !== copyRequest.current) return;
+    setCopyFeedback({ key, copied, request });
+    copyTimer.current = setTimeout(() => setCopyFeedback(null), 2000);
+  }
+
+  function fallbackCopy(text) {
+    const field = document.createElement('textarea');
+    const previousFocus = document.activeElement;
+    field.value = text;
+    field.readOnly = true;
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    try {
+      document.body.appendChild(field);
+      field.select();
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      field.remove();
+      previousFocus?.focus?.({ preventScroll: true });
+    }
+  }
+
+  function renderCopyButton(key, value, label) {
+    const feedback = copyFeedback?.key === key ? copyFeedback : null;
+    return (
+      <button
+        type="button"
+        className={`copy-btn${feedback?.copied ? ' is-copied' : ''}`}
+        onClick={() => copyWithFeedback(key, value)}
+      >
+        {feedback?.copied ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+        <span>{feedback ? (feedback.copied ? 'Copied' : 'Try again') : label}</span>
+        {feedback?.copied && <span key={feedback.request} className="copy-particles" aria-hidden="true" />}
+      </button>
+    );
   }
 
   return (
@@ -245,9 +330,8 @@ export default function App() {
               <button
                 type="button"
                 className="icon-pill-btn"
-                aria-pressed={theme === 'dark'}
                 aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                onClick={toggleTheme}
               >
                 {theme === 'dark' ? <SunIcon size={15} /> : <MoonIcon size={15} />}
                 <span className="theme-label">{theme === 'dark' ? 'Light' : 'Dark'}</span>
@@ -299,7 +383,7 @@ export default function App() {
           )}
         </div>
 
-        <div className="scroll-ruler" aria-hidden="true">
+        <div className="scroll-ruler" role="progressbar" aria-label="Page scroll progress" aria-valuenow={Math.round(scrollPct * 100)}>
           <div className="scroll-ruler-fill" style={{ transform: `scaleX(${scrollPct.toFixed(4)})` }} />
         </div>
       </header>
@@ -395,10 +479,10 @@ export default function App() {
                       <span className="stage-hud-step">{activeStage.step}</span>
                       <span>{activeStage.id}</span>
                     </span>
-                    <span className="stage-hud-hint">Tap node · Drag 3D</span>
+                    <span className="stage-hud-hint">{webglReady === false ? 'Select a layer below' : 'Tap node · Drag 3D'}</span>
                   </div>
 
-                  {webglReady ? (
+                  {webglReady !== false ? (
                     <ScrollExperience3D
                       theme={theme}
                       stages={HERO_STAGES}
@@ -407,9 +491,10 @@ export default function App() {
                       dragOffset={dragOffset}
                       onSelectStage={handleSelectStage}
                       onReady={setWebglReady}
+                      ready={webglReady === true}
                     />
                   ) : (
-                    <div className="journey-fallback" aria-label="Architecture diagram fallback">
+                    <div className="journey-canvas-wrap journey-fallback" role="img" aria-label="Architecture diagram unavailable. Use the layer buttons below.">
                       <svg viewBox="0 0 260 160" width="240" height="150" aria-hidden="true">
                         <circle cx="130" cy="80" r="56" fill="none" stroke="var(--rule)" strokeWidth="1.5" strokeDasharray="4 4" />
                         <circle cx="130" cy="80" r="24" fill="var(--orange)" opacity="0.9" />
@@ -562,6 +647,17 @@ export default function App() {
               <h2 className="section-title">Things I built</h2>
             </div>
 
+            <label className="project-search">
+              <span>Search projects</span>
+              <input
+                ref={projectSearchRef}
+                type="search"
+                value={projectSearch}
+                placeholder="Project name or technology"
+                onChange={(event) => setProjectSearch(event.target.value)}
+              />
+            </label>
+
             <div className="filter-bar" role="group" aria-label="Filter projects by category">
               {PROJECT_FILTERS.map((f) => (
                 <button
@@ -581,16 +677,34 @@ export default function App() {
               </span>
             </div>
 
-            <div className="projects-grid">
-              {filteredProjects.map((project) => (
-                <ProjectCard
-                  key={project.id}
-                  project={project}
-                  expanded={!!expandedIds[project.id]}
-                  onToggleExpand={toggleExpand}
-                />
-              ))}
-            </div>
+            {filteredProjects.length > 0 ? (
+              <div className="projects-grid">
+                {filteredProjects.map((project) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    expanded={!!expandedIds[project.id]}
+                    onToggleExpand={toggleExpand}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="project-empty card-surface">
+                <h3>No matching projects</h3>
+                <p>Try another search or reset the filters.</p>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => {
+                    setProjectSearch('');
+                    setActiveFilter('All');
+                    projectSearchRef.current?.focus();
+                  }}
+                >
+                  Reset filters
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
@@ -612,14 +726,7 @@ export default function App() {
                   </span>
                   <span className="mono">stack.jsonc</span>
                 </div>
-                <button
-                  type="button"
-                  className={`copy-btn${copiedKey === 'stack' ? ' is-copied' : ''}`}
-                  onClick={() => copyWithFeedback('stack', JSON.stringify(STACK_JSON, null, 2))}
-                >
-                  {copiedKey === 'stack' ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-                  <span>{copiedKey === 'stack' ? 'Copied' : 'Copy JSON'}</span>
-                </button>
+                {renderCopyButton('stack', JSON.stringify(STACK_JSON, null, 2), 'Copy JSON')}
               </div>
 
               <div className="code-body">
@@ -706,28 +813,14 @@ export default function App() {
                     <dt className="contact-key">Email</dt>
                     <dd className="contact-val">
                       <a href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
-                      <button
-                        type="button"
-                        className={`copy-btn${copiedKey === 'email' ? ' is-copied' : ''}`}
-                        onClick={() => copyWithFeedback('email', PROFILE.email)}
-                      >
-                        {copiedKey === 'email' ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
-                        <span>{copiedKey === 'email' ? 'Copied' : 'Copy'}</span>
-                      </button>
+                      {renderCopyButton('email', PROFILE.email, 'Copy')}
                     </dd>
                   </div>
                   <div className="contact-row">
                     <dt className="contact-key">Phone</dt>
                     <dd className="contact-val">
                       <a href={PROFILE.phoneHref}>{PROFILE.phone}</a>
-                      <button
-                        type="button"
-                        className={`copy-btn${copiedKey === 'phone' ? ' is-copied' : ''}`}
-                        onClick={() => copyWithFeedback('phone', PROFILE.phone)}
-                      >
-                        {copiedKey === 'phone' ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
-                        <span>{copiedKey === 'phone' ? 'Copied' : 'Copy'}</span>
-                      </button>
+                      {renderCopyButton('phone', PROFILE.phone, 'Copy')}
                     </dd>
                   </div>
                   <div className="contact-row">
@@ -789,6 +882,9 @@ export default function App() {
         </div>
       </footer>
 
+      <div className="sr-only" role="status">
+        {copyFeedback && (copyFeedback.copied ? 'Copied to clipboard.' : 'Could not copy to clipboard. Try again.')}
+      </div>
       <TerminalModal open={termOpen} onClose={() => setTermOpen(false)} />
     </div>
   );

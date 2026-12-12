@@ -87,7 +87,7 @@ export default function TerminalModal({ open, onClose }) {
         window.location.href = `mailto:${PROFILE.email}`;
       }, 260);
     } else {
-      next.push({ text: `command not found: ${cmd} (try "help")` });
+      next.push({ text: `command not found: ${cmd} (try "help")`, error: true });
     }
 
     setLines((prev) => [...prev, ...next]);
@@ -109,9 +109,9 @@ export default function TerminalModal({ open, onClose }) {
           </button>
         </div>
 
-        <div className="term-output" ref={outputRef} aria-live="polite">
+        <div className="term-output" ref={outputRef} role="log" aria-label="Terminal output">
           {lines.map((l, idx) => (
-            <div key={idx} className={l.cmd ? 'term-line--cmd' : l.accent ? 'term-line--accent' : ''}>
+            <div key={idx} className={l.cmd ? 'term-line--cmd' : l.error ? 'term-line--error' : l.accent ? 'term-line--accent' : ''}>
               {l.text}
             </div>
           ))}

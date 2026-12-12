@@ -7,11 +7,14 @@
   <title>Hitarth Shah — Full Stack, AI & Data Engineer</title>
   <script>
     (function () {
+      var preference;
       try {
-        if (localStorage.getItem('hs_theme') === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-        }
+        preference = localStorage.getItem('hs_theme');
       } catch (e) {}
+      var systemDark = matchMedia('(prefers-color-scheme: dark)').matches;
+      if (preference === 'dark' || (preference !== 'light' && systemDark)) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />

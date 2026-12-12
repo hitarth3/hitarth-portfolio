@@ -48,15 +48,18 @@ export default function ScrollExperience3D({
   chapterProgress = 0,
   dragOffset = { x: 0, y: 0 },
   onSelectStage,
-  onReady
+  onReady,
+  ready
 }) {
   const containerRef = useRef(null);
   const canvasRef = useRef(null);
   const labelRefs = useRef([]);
+  const redrawRef = useRef(null);
   const stateRef = useRef({ theme, activeStageIndex, chapterProgress, dragOffset });
 
   useEffect(() => {
     stateRef.current = { theme, activeStageIndex, chapterProgress, dragOffset };
+    redrawRef.current?.();
   }, [theme, activeStageIndex, chapterProgress, dragOffset]);
 
   useEffect(() => {
@@ -287,12 +290,8 @@ export default function ScrollExperience3D({
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      redrawRef.current?.();
     }
-
-    resizeToContainer();
-    const ro = new ResizeObserver(resizeToContainer);
-    ro.observe(container);
-    onReady?.(true);
 
     let flowT = 0;
     let curLookX = 0;
@@ -301,9 +300,11 @@ export default function ScrollExperience3D({
     let curRotX = 0;
     let lastNow = performance.now();
     let rafId = null;
+    let firstFrame = true;
     const projVec = new THREE.Vector3();
 
     function tick(now) {
+      rafId = null;
       const dt = Math.max(0, Math.min((now - lastNow) / 1000, 0.05));
       lastNow = now;
       const st = stateRef.current;
@@ -332,11 +333,12 @@ export default function ScrollExperience3D({
       const activePos = NODE_POSITIONS[activeIdx];
       const dragX = st.dragOffset?.x || 0;
       const dragY = st.dragOffset?.y || 0;
+      const scrollRotation = prefersReducedMotion ? 0 : st.chapterProgress * 0.28;
 
       const ease = prefersReducedMotion ? 1 : 0.085;
       curLookX += (activePos.x * 0.24 - curLookX) * ease;
       curLookZ += (activePos.z * 0.2 - curLookZ) * ease;
-      curRotY += ((dragX * 0.85 + (st.chapterProgress || 0) * 0.28) - curRotY) * ease;
+      curRotY += (dragX * 0.85 + scrollRotation - curRotY) * ease;
       curRotX += (dragY * 0.45 - curRotX) * ease;
 
       world.rotation.y = curRotY;
@@ -364,7 +366,7 @@ export default function ScrollExperience3D({
       });
 
       // Animate packets along the active causal conduit (and calm trickle along full loop)
-      flowT = (flowT + dt * 0.48) % 1;
+      if (!prefersReducedMotion) flowT = (flowT + dt * 0.48) % 1;
       conduits.forEach((c, idx) => {
         const isOutgoingActive = idx === activeIdx;
         c.tubeMat.color.setHex(isOutgoingActive ? pal.orange : pal.conduit);
@@ -396,23 +398,35 @@ export default function ScrollExperience3D({
         el.style.top = `${yPct.toFixed(1)}%`;
       });
 
-      if (!prefersReducedMotion) {
-        rafId = requestAnimationFrame(tick);
+      if (firstFrame) {
+        firstFrame = false;
+        onReady?.(true);
       }
+      if (!prefersReducedMotion) scheduleFrame();
     }
 
-    rafId = requestAnimationFrame(tick);
+    function scheduleFrame() {
+      if (rafId === null) rafId = requestAnimationFrame(tick);
+    }
+
+    if (prefersReducedMotion) redrawRef.current = scheduleFrame;
+    resizeToContainer();
+    const ro = new ResizeObserver(resizeToContainer);
+    ro.observe(container);
+    scheduleFrame();
 
     return () => {
-      if (rafId) cancelAnimationFrame(rafId);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      redrawRef.current = null;
       ro.disconnect();
       renderer.dispose();
     };
   }, [onReady]);
 
   return (
-    <div ref={containerRef} className="journey-canvas-wrap">
+    <div ref={containerRef} className={`journey-canvas-wrap${ready ? ' is-ready' : ''}`} aria-busy={!ready}>
       <canvas ref={canvasRef} className="journey-canvas" aria-hidden="true" />
+      <div className="journey-skeleton" aria-hidden="true" />
       <div className="node-overlay-layer">
         {stages.map((st, idx) => (
           <button
