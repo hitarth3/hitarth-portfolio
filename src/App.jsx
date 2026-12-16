@@ -429,23 +429,14 @@ export default function App() {
                 <ArrowDownIcon size={15} />
               </a>
             </div>
-            <button type="button" className="nexus-link" onClick={() => handleJumpToFilter('All')}>
-              <svg viewBox="0 0 360 208" fill="none" aria-hidden="true">
-                {[36, 104, 172].map((y, index) => (
-                  <g key={y}>
-                    <path id={`route-${index}`} d={`M28 104 H190 C250 104 233 ${y} 292 ${y} H332`} stroke="var(--rule)" strokeWidth="2" />
-                    <use href={`#route-${index}`} className="signal" stroke="var(--orange)" strokeWidth="4" strokeLinecap="round" style={{ animationDelay: `${index * 0.55}s` }} />
-                    <rect x="310" y={y - 14} width="36" height="28" rx="5" fill="var(--surface)" stroke="currentColor" />
-                    <path d={`M319 ${y} h18`} stroke="currentColor" strokeDasharray="3 4" />
-                  </g>
-                ))}
-                <circle cx="28" cy="104" r="14" fill="var(--ink)" />
-                {[0, 1, 2].map(i => (
-                  <path key={i} transform={`translate(0 ${i * -16})`} d="M104 120 l52 -28 52 28 -52 28Z" fill={i === 2 ? 'var(--orange)' : 'var(--surface)'} stroke="currentColor" strokeWidth="2" />
-                ))}
-              </svg>
-              <span>Featured work · MCP Nexus <ArrowDownIcon size={15} /></span>
-            </button>
+            <svg className="hero-initials" viewBox="0 0 360 220" aria-hidden="true"
+              fill="none" stroke="currentColor" strokeWidth="17" strokeLinecap="round">
+              <g transform="translate(24 0) skewX(-10)">
+                <path pathLength="1" d="M67 48V168 M155 48V168 M67 108H155" />
+                <path pathLength="1" d="M279 65C259 32 192 42 195 79C198 114 279 96 279 136C279 175 207 181 186 150" />
+                <path pathLength="1" d="M47 196Q156 181 298 191" stroke="var(--orange)" strokeWidth="6" />
+              </g>
+            </svg>
           </div>
         </section>
 

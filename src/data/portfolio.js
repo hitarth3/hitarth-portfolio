@@ -2,7 +2,7 @@ export const PROFILE = {
   name: 'Hitarth Shah',
   role: 'Full Stack, AI & Data Engineer',
   heroIntro:
-    'I build web apps and the systems behind them. My latest project, MCP Nexus, lets teams decide which tools an AI agent can use and when it needs human approval.',
+    'I’m an MSc IT student at Dhirubhai Ambani University. I build web applications, design data pipelines and use AI to help people search documents and automate everyday tasks.',
   email: 'hitarthshah124@gmail.com',
   phone: '+91 94846 65889',
   phoneHref: 'tel:+919484665889',

@@ -1813,49 +1813,38 @@ p { margin: 0; }
   align-items: center;
 }
 
-.nexus-link {
+.hero-initials {
   width: min(100%, 400px);
   justify-self: center;
   color: var(--ink);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  font: 0.82rem var(--font-mono);
-}
-
-.nexus-link > svg {
-  display: block;
-  width: 100%;
   background: radial-gradient(var(--rule) 0.85px, transparent 1px) center / 16px 16px;
 }
 
-.nexus-link span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 1rem;
+@media (max-width: 959px) {
+  .hero-initials { width: min(60%, 230px); }
 }
-
-.nexus-link:hover span { text-decoration: underline; }
-.signal { stroke-dasharray: 18 400; stroke-dashoffset: 20; }
 
 @media (min-width: 960px) {
   .hero > .container { grid-template-columns: 1.45fr 1fr; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .signal { animation: route-request 3s ease-in-out both; }
-  .nexus-link:is(:hover, :focus-visible) .signal { animation: route-request 2s ease-in-out infinite; }
-  .hero-inner > *, .nexus-link, .project-card.is-expanded .project-bullets {
+  .hero-initials path {
+    stroke-dasharray: 1;
+    animation: draw-initials 800ms var(--ease-out) 250ms backwards;
+  }
+  .hero-initials path:nth-child(2) { animation-delay: 650ms; }
+  .hero-initials path:last-child { animation-delay: 1050ms; }
+  .hero-inner > *, .project-card.is-expanded .project-bullets {
     animation: rise-in 650ms var(--ease-out) backwards;
   }
   .hero-role { animation-delay: 80ms; }
   .hero-intro { animation-delay: 150ms; }
-  .hero-ctas, .hero-scroll-link, .nexus-link { animation-delay: 220ms; }
+  .hero-ctas, .hero-scroll-link { animation-delay: 220ms; }
 }
 
-@keyframes route-request {
-  to { stroke-dashoffset: -360; }
+@keyframes draw-initials {
+  from { stroke-dashoffset: 1; }
 }
 
 @keyframes rise-in {
