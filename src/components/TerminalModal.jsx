@@ -50,8 +50,7 @@ export default function TerminalModal({ open, onClose }) {
       next.push({
         text:
           `${PROFILE.name} — ${PROFILE.role}\n` +
-          `MSc IT @ Dhirubhai Ambani University (DAU), Gandhinagar (2025–present)\n` +
-          PROFILE.status
+          `MSc IT @ Dhirubhai Ambani University (DAU), Gandhinagar (2025–present)`
       });
     } else if (lower === 'projects') {
       next.push({

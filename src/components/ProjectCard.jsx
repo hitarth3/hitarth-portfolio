@@ -53,15 +53,17 @@ export default function ProjectCard({ project, expanded, onToggleExpand }) {
           </span>
         </button>
 
-        <a
-          className="repo-link"
-          href={project.repo}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span>GitHub repo</span>
-          <ArrowUpRightIcon size={15} />
-        </a>
+        {project.repo && (
+          <a
+            className="repo-link"
+            href={project.repo}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <span>GitHub repo</span>
+            <ArrowUpRightIcon size={15} />
+          </a>
+        )}
       </div>
     </article>
   );

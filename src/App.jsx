@@ -393,11 +393,6 @@ export default function App() {
         <section id="top" className="hero">
           <div className="container">
             <div className="hero-inner">
-              <div className="status-chip">
-                <span className="status-dot" aria-hidden="true" />
-                <span>{PROFILE.status}</span>
-              </div>
-
               <h1 className="hero-name">{PROFILE.name}</h1>
               <p className="hero-role">{PROFILE.role}</p>
               <p className="hero-intro">{PROFILE.heroIntro}</p>
@@ -430,10 +425,27 @@ export default function App() {
               </div>
 
               <a href="#journey" className="hero-scroll-link">
-                <span>Explore architecture &amp; work</span>
+                <span>Explore my architecture</span>
                 <ArrowDownIcon size={15} />
               </a>
             </div>
+            <button type="button" className="nexus-link" onClick={() => handleJumpToFilter('All')}>
+              <svg viewBox="0 0 360 208" fill="none" aria-hidden="true">
+                {[36, 104, 172].map((y, index) => (
+                  <g key={y}>
+                    <path id={`route-${index}`} d={`M28 104 H190 C250 104 233 ${y} 292 ${y} H332`} stroke="var(--rule)" strokeWidth="2" />
+                    <use href={`#route-${index}`} className="signal" stroke="var(--orange)" strokeWidth="4" strokeLinecap="round" style={{ animationDelay: `${index * 0.55}s` }} />
+                    <rect x="310" y={y - 14} width="36" height="28" rx="5" fill="var(--surface)" stroke="currentColor" />
+                    <path d={`M319 ${y} h18`} stroke="currentColor" strokeDasharray="3 4" />
+                  </g>
+                ))}
+                <circle cx="28" cy="104" r="14" fill="var(--ink)" />
+                {[0, 1, 2].map(i => (
+                  <path key={i} transform={`translate(0 ${i * -16})`} d="M104 120 l52 -28 52 28 -52 28Z" fill={i === 2 ? 'var(--orange)' : 'var(--surface)'} stroke="currentColor" strokeWidth="2" />
+                ))}
+              </svg>
+              <span>Featured work · MCP Nexus <ArrowDownIcon size={15} /></span>
+            </button>
           </div>
         </section>
 
@@ -644,7 +656,7 @@ export default function App() {
           <div className="container">
             <div className="section-head">
               <span className="section-eyebrow">04 · Projects</span>
-              <h2 className="section-title">Things I built</h2>
+              <h2 className="section-title">Selected projects</h2>
             </div>
 
             <label className="project-search">
@@ -800,10 +812,8 @@ export default function App() {
           <div className="container">
             <div className="section-head">
               <span className="section-eyebrow">07 · Contact</span>
-              <h2 className="section-title">Let's build something</h2>
-              <p className="section-sub">
-                Open to software development roles and collaborations — remote or in Ahmedabad.
-              </p>
+              <h2 className="section-title">Get in touch</h2>
+
             </div>
 
             <div className="contact-grid">

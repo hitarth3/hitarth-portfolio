@@ -1,9 +1,8 @@
 export const PROFILE = {
   name: 'Hitarth Shah',
   role: 'Full Stack, AI & Data Engineer',
-  status: 'open to software roles — remote / Ahmedabad',
   heroIntro:
-    'I build things end to end: the interface, the API, the database, and the data pipelines behind it. Lately that includes LLM features that actually do something useful.',
+    'I build web apps and the systems behind them. My latest project, MCP Nexus, lets teams decide which tools an AI agent can use and when it needs human approval.',
   email: 'hitarthshah124@gmail.com',
   phone: '+91 94846 65889',
   phoneHref: 'tel:+919484665889',
@@ -12,7 +11,7 @@ export const PROFILE = {
   linkedin: 'https://www.linkedin.com/in/hitarthshah3',
   linkedinDisplay: 'linkedin.com/in/hitarthshah3',
   about:
-    "I'm doing my MSc in Information Technology at Dhirubhai Ambani University (DAU), Gandhinagar, after a BSc IT at GLS University. I like the whole process: understanding the problem, designing the solution, building the backend, wiring up the database, and making a UI people can actually use. I don't want to stick to one domain, so my projects jump between full-stack apps, data platforms and applied AI.",
+    "I’m studying information technology at Dhirubhai Ambani University after completing my BSc at GLS University. I like following a single action through a system. When a cashier records a sale, for example, what updates the stock count? In Stockease, I put that logic in PostgreSQL so the database keeps inventory in sync.",
   education: [
     {
       years: '2025–present',
@@ -105,13 +104,29 @@ export const PROJECT_FILTERS = ['All', 'Web apps', 'AI', 'Data', 'Desktop & syst
 
 export const PROJECTS = [
   {
+    id: 'mcp-nexus',
+    title: 'MCP Nexus',
+    repo: 'https://github.com/hitarth3/MCP_Nexus',
+    featured: true,
+    categories: ['AI', 'Web apps'],
+    summary: 'Connect an AI agent to one Model Context Protocol gateway instead of configuring each server separately. Teams control access to tools, review sensitive requests and audit every run.',
+    stack: ['React', 'FastAPI', 'LangGraph', 'Pinecone', 'TypeScript', 'MongoDB', 'Redis', 'Celery', 'MCP SDK', 'Docker', 'OpenTelemetry', 'Prometheus', 'Grafana'],
+    bullets: [
+      'Register servers over STDIO, Streamable HTTP or SSE. The gateway discovers tools, resources and prompts, encrypts credentials and enforces role-based permissions.',
+      'Find tools in plain language. Hybrid search combines Pinecone embeddings with BM25 keyword matches and reranks the results.',
+      'A seven-node LangGraph workflow plans and runs tasks across servers. Sensitive steps pause for human approval and resume from a saved checkpoint.',
+      'Test tools in the playground, connect steps in a visual workflow editor or run tasks through the AI assistant.',
+      'The firewall checks for prompt injection, tool poisoning and schema drift. Health checks and circuit breakers steer requests away from failing servers.'
+    ]
+  },
+  {
     id: 'finsightai',
     title: 'FinSightAI — Personal Finance Platform',
-    featured: true,
+    featured: false,
     teamTag: null,
     categories: ['Web apps', 'AI'],
     repo: 'https://github.com/hitarth3/FinSightAI',
-    summary: 'Full-stack personal finance platform with OCR bank statement parsing, LLM categorization, RAG chat, and credit card recommendations.',
+    summary: 'Upload a bank statement to see spending by category, ask questions about transactions and compare credit cards.',
     stack: ['React', 'TypeScript', 'FastAPI', 'PostgreSQL', 'LangChain', 'LLMs', 'RAG', 'OCR'],
     bullets: [
       'Full-stack personal finance app with JWT auth for banking data.',
@@ -127,7 +142,7 @@ export const PROJECTS = [
     teamTag: null,
     categories: ['Web apps', 'AI'],
     repo: 'https://github.com/hitarth3/GoalPilot',
-    summary: 'Goals, tasks, habits, and daily planner unified with a confirmation-gated Groq LLaMA 3.1 AI Coach.',
+    summary: 'Plan the day around goals, tasks and habits. The AI coach suggests changes and waits for confirmation before applying them.',
     stack: ['React 18', 'Vite', 'Node.js', 'Express', 'MongoDB', 'Groq (LLaMA 3.1)', 'JWT', 'Zod'],
     bullets: [
       'Goals, tasks, daily habits, notes and a daily planner in one app.',
@@ -143,7 +158,7 @@ export const PROJECTS = [
     teamTag: null,
     categories: ['Desktop & systems'],
     repo: 'https://github.com/hitarth3/Stockease',
-    summary: 'PyQt6 desktop inventory and sales manager with PostgreSQL stock triggers and automated PDF invoicing.',
+    summary: 'Record a sale, update stock and generate a PDF invoice in one desktop workflow. PostgreSQL triggers keep inventory in sync.',
     stack: ['Python', 'PyQt6', 'PostgreSQL', 'ReportLab'],
     bullets: [
       'Manages products, inventory, purchase orders, sales orders and returns, with a sales trend dashboard.',
@@ -158,7 +173,7 @@ export const PROJECTS = [
     teamTag: 'team of 4',
     categories: ['Web apps'],
     repo: 'https://github.com/AYUSH420-g/cravify',
-    summary: 'Multi-role food delivery platform with live Socket.io rider tracking, OSRM route caching, and Selenium QA tests.',
+    summary: 'Customers can follow their rider on a live map. The app streams location updates through Socket.io and caches routes from OSRM.',
     stack: ['React', 'Node.js', 'Express', 'MongoDB', 'Socket.io', 'JWT'],
     bullets: [
       'Multi-role platform for customers, vendors, riders and admins.',
@@ -175,7 +190,7 @@ export const PROJECTS = [
     teamTag: null,
     categories: ['Data', 'AI'],
     repo: 'https://github.com/hitarth3/Zomato',
-    summary: 'Cross-cloud AWS S3 to Snowflake lakehouse with dbt Core, Airflow, in-warehouse GPT-4o mini sentiment, and RAG Streamlit analytics.',
+    summary: 'Explore restaurant reviews in Streamlit. An Airflow pipeline loads data from S3 into Snowflake, where GPT-4o mini analyzes sentiment.',
     stack: ['Snowflake', 'dbt Core', 'Airflow', 'AWS S3', 'OpenAI API', 'Streamlit', 'Docker'],
     bullets: [
       'Cross-cloud ELT from AWS S3 to Snowflake covering 10M+ orders, 23M+ items and 300K+ reviews, with least-privilege IAM.',
@@ -192,7 +207,7 @@ export const PROJECTS = [
     teamTag: null,
     categories: ['Data'],
     repo: 'https://github.com/hitarth3/Uber-Data-Engineering',
-    summary: 'Sub-second ride telemetry lakehouse combining Event Hubs streaming, ADF batch pipelines, and Delta Lake SCD Type 2 star schema.',
+    summary: 'Combine live ride events with batch imports in Delta Lake. The pipeline ingests events in under a second and preserves historical changes for analysis.',
     stack: ['Azure Databricks', 'PySpark', 'ADF', 'Event Hubs', 'Delta Lake'],
     bullets: [
       'Ride telemetry streamed through FastAPI into Azure Event Hubs (Kafka protocol) and on into Databricks with sub-second latency and zero data loss.',
@@ -209,7 +224,7 @@ export const PROJECTS = [
     teamTag: null,
     categories: ['Data', 'AI'],
     repo: 'https://github.com/hitarth3/AQI',
-    summary: 'Air quality analysis and ML prediction across sensor pollutants (PM2.5, PM10, NO2, CO, SO2, O3).',
+    summary: 'Compare readings for six air pollutants and use machine learning to predict air quality from sensor data.',
     stack: ['Python', 'Pandas', 'NumPy', 'Matplotlib', 'Seaborn'],
     bullets: [
       'Cleaned and analyzed pollution data (PM2.5, PM10, NO2, CO, SO2, O3) to find what drives air quality changes.',
@@ -224,7 +239,7 @@ export const PROJECTS = [
     teamTag: 'team of 4',
     categories: ['Desktop & systems'],
     repo: 'https://github.com/hitarth3/AuraRetailOS',
-    summary: 'Modular C++11 kiosk operating system built with Singleton, Event Bus, State, and Facade design patterns.',
+    summary: 'A retail kiosk written in C++11. An event bus connects the modules, and a state machine controls how the kiosk responds to input.',
     stack: ['C++11', 'OOP', 'Design Patterns', 'Makefile', 'CSV persistence'],
     bullets: [
       'Architected the Core subsystem of a modular C++11 kiosk OS for Hospital, Metro, University and Disaster Zone deployments.',
